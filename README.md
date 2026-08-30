@@ -61,8 +61,9 @@ Hasta luego.
 Es posible hacer múltiples preguntas por sesión. Escribe `Bye` o usa `Ctrl-C`
 para salir.
 
-El agente responde localmente a saludos claros y a `no`/`no gracias`, evitando
-llamadas innecesarias al modelo. Las demás preguntas se responden con las FAQs.
+El agente responde localmente a saludos claros, variantes breves como `holis` o
+`hloa`, y a `no`/`no gracias`, evitando llamadas innecesarias al modelo. Las
+demás preguntas se responden con las FAQs.
 
 ## Verificación
 
