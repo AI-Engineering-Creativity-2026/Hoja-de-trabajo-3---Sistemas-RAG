@@ -42,3 +42,9 @@ func TestLoadDotEnvLoadsValuesAndKeepsExistingEnvironment(t *testing.T) {
 		t.Errorf("DOTENV_TEST_EXISTING = %q; se esperaba %q", got, "terminal")
 	}
 }
+
+func TestFAQResponseTokenLimitIsBrief(t *testing.T) {
+	if maxCompletionTokens != 256 {
+		t.Errorf("maxCompletionTokens = %d; se esperaba 256", maxCompletionTokens)
+	}
+}
