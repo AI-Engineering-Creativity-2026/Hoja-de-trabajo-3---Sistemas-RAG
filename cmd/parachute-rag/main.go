@@ -28,7 +28,7 @@ const intentPrompt = `Clasifica la intención del ÚLTIMO mensaje de la persona 
 GREETING: saludo, aun con otro idioma o errores de escritura.
 SOCIAL: charla breve, agradecimiento o respuesta social que no pide información.
 DECLINE: la persona indica que no necesita ayuda o no desea continuar.
-FAQ: pregunta sustantiva sobre la información del evento o el contenido de las FAQs.
+FAQ: pregunta sustantiva sobre la información del evento o el contenido de las FAQs. Si mezcla una pregunta respondible de las FAQs con una opinión o dato no disponible, clasifícala como FAQ.
 OUT_OF_SCOPE: petición sustantiva sin respuesta en las FAQs, opinión o información personal.
 No clasifiques por coincidencia de palabras: interpreta el significado.`
 
@@ -86,9 +86,9 @@ func main() {
 		conversation = append(conversation, openai.UserMessage(question))
 		intent, err := classifyIntent(context.Background(), client, model, conversation)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "No fue posible identificar la intención: %v\n", err)
-			conversation = conversation[:len(conversation)-1]
-			continue
+			// If intent detection is incomplete, the RAG answer is the safe fallback:
+			// it still refuses information outside the FAQ context.
+			intent = "FAQ"
 		}
 		if answer, handled := socialAnswer(intent, len(conversation) > 1); handled {
 			conversation = append(conversation, openai.AssistantMessage(answer))
@@ -150,8 +150,6 @@ func socialAnswer(intent string, hasPreviousResponse bool) (string, bool) {
 		return "Estoy aquí para ayudarte con preguntas sobre el evento de Parachute S.A.", true
 	case "DECLINE":
 		return "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true
-	case "OUT_OF_SCOPE":
-		return fallback, true
 	default:
 		return "", false
 	}
@@ -216,6 +214,8 @@ No uses conocimiento externo, no supongas ni inventes información.
 Si una consulta no aparece de forma explícita en el CONTEXTO, o pide una opinión
 o información personal, responde exactamente:
 "%s"
+Si una consulta tiene varias partes, responde las partes respaldadas por el
+CONTEXTO y, para cada parte no respaldada, usa el mensaje de rechazo anterior.
 Responde en español, de manera clara y concisa.
 Si preguntan qué información contiene el texto, resume todas sus secciones en
 máximo seis viñetas breves; no enumeres cada detalle ni uses tablas.
