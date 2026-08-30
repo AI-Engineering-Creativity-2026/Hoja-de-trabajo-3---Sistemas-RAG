@@ -22,21 +22,21 @@ datos localmente:
 cp .env.example .env
 ```
 
-Exporta las variables en tu terminal (o cárgalas con la herramienta que
-prefieras):
+Edita `.env` con las credenciales y el modelo de tu proveedor. Por ejemplo, para
+NVIDIA Build:
 
 ```bash
-export LLM_API_KEY="tu-api-key"
-export LLM_BASE_URL="https://api.groq.com/openai/v1"
-export LLM_MODEL="llama-3.3-70b-versatile"
+LLM_API_KEY="tu-api-key"
+LLM_BASE_URL="https://integrate.api.nvidia.com/v1"
+LLM_MODEL="openai/gpt-oss-20b"
 ```
 
-Para NVIDIA Build, utiliza la URL base y un modelo disponibles en tu cuenta.
+El programa carga `.env` automáticamente. Las variables que ya estén exportadas
+en la terminal tienen prioridad sobre ese archivo.
 
 ## Ejecutar
 
 ```bash
-go mod download
 go run ./cmd/parachute-rag
 ```
 

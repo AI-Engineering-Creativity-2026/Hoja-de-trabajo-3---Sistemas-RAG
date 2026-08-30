@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
@@ -18,6 +19,11 @@ const (
 )
 
 func main() {
+	if err := loadDotEnv(".env"); err != nil {
+		fmt.Fprintf(os.Stderr, "No se pudo cargar .env: %v\n", err)
+		os.Exit(1)
+	}
+
 	faq, err := os.ReadFile(faqFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "No se pudo leer %s: %v\n", faqFile, err)
@@ -69,6 +75,51 @@ func main() {
 		}
 		fmt.Printf("Agente: %s\n", answer)
 	}
+}
+
+// loadDotEnv loads simple KEY=VALUE entries from a local .env file. Existing
+// environment variables take precedence so deployments can provide their own
+// configuration without changing the file.
+func loadDotEnv(path string) error {
+	contents, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
+		key, value, found := strings.Cut(line, "=")
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if !found || key == "" {
+			return fmt.Errorf("línea %d: se esperaba KEY=VALUE", lineNumber+1)
+		}
+		if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || (value[0] == '\'' && value[len(value)-1] == '\'')) {
+			if value[0] == '"' {
+				unquoted, err := strconv.Unquote(value)
+				if err != nil {
+					return fmt.Errorf("línea %d: valor entre comillas inválido: %w", lineNumber+1, err)
+				}
+				value = unquoted
+			} else {
+				value = value[1 : len(value)-1]
+			}
+		}
+		if _, alreadySet := os.LookupEnv(key); alreadySet {
+			continue
+		}
+		if err := os.Setenv(key, value); err != nil {
+			return fmt.Errorf("línea %d: %w", lineNumber+1, err)
+		}
+	}
+	return nil
 }
 
 func buildSystemPrompt(faq string) string {
