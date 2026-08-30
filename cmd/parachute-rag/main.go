@@ -21,7 +21,16 @@ const (
 	// FAQ answers should be brief. This cap prevents reasoning-capable models from
 	// spending unnecessary time producing a long response.
 	maxCompletionTokens = 512
+	intentTokenLimit    = 64
 )
+
+const intentPrompt = `Clasifica la intención del ÚLTIMO mensaje de la persona usando el significado y el contexto reciente de la conversación. Responde exactamente con UNA de estas etiquetas, sin explicación:
+GREETING: saludo, aun con otro idioma o errores de escritura.
+SOCIAL: charla breve, agradecimiento o respuesta social que no pide información.
+DECLINE: la persona indica que no necesita ayuda o no desea continuar.
+FAQ: pregunta sustantiva sobre la información del evento o el contenido de las FAQs.
+OUT_OF_SCOPE: petición sustantiva sin respuesta en las FAQs, opinión o información personal.
+No clasifiques por coincidencia de palabras: interpreta el significado.`
 
 func main() {
 	if err := loadDotEnv(".env"); err != nil {
@@ -53,7 +62,7 @@ func main() {
 	fmt.Println("Escribe una pregunta o Bye para salir.")
 
 	scanner := bufio.NewScanner(os.Stdin)
-	greetingShown := false
+	conversation := make([]openai.ChatCompletionMessageParamUnion, 0, 12)
 	for {
 		fmt.Print("\nTú: ")
 		if !scanner.Scan() {
@@ -73,95 +82,86 @@ func main() {
 			fmt.Println("Agente: Escribe una pregunta sobre el evento.")
 			continue
 		}
-		if response, handled, greeted := socialResponse(question, greetingShown); handled {
-			greetingShown = greeted
-			fmt.Printf("Agente: %s\n", response)
+
+		conversation = append(conversation, openai.UserMessage(question))
+		intent, err := classifyIntent(context.Background(), client, model, conversation)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "No fue posible identificar la intención: %v\n", err)
+			conversation = conversation[:len(conversation)-1]
+			continue
+		}
+		if answer, handled := socialAnswer(intent, len(conversation) > 1); handled {
+			conversation = append(conversation, openai.AssistantMessage(answer))
+			conversation = keepRecentConversation(conversation, 12)
+			fmt.Printf("Agente: %s\n", answer)
 			continue
 		}
 
-		answer, err := ask(context.Background(), client, model, systemPrompt, question)
+		answer, err := ask(context.Background(), client, model, systemPrompt, conversation)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "No fue posible obtener una respuesta del proveedor: %v\n", err)
+			conversation = conversation[:len(conversation)-1]
 			continue
 		}
+		conversation = append(conversation, openai.AssistantMessage(answer))
+		conversation = keepRecentConversation(conversation, 12)
 		fmt.Printf("Agente: %s\n", answer)
 	}
 }
 
-// socialResponse handles a few clear conversational turns without calling the
-// model. This prevents vague input from being misclassified as a greeting.
-func socialResponse(question string, greetingShown bool) (string, bool, bool) {
-	normalized := strings.ToLower(strings.TrimSpace(question))
-	normalized = strings.NewReplacer(
-		"¿", "", "?", "", "¡", "", "!", "", ".", "", ",", "",
-		"á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u",
-	).Replace(normalized)
-	normalized = strings.Join(strings.Fields(normalized), " ")
+func classifyIntent(ctx context.Context, client openai.Client, model string, conversation []openai.ChatCompletionMessageParamUnion) (string, error) {
+	messages := []openai.ChatCompletionMessageParamUnion{openai.SystemMessage(intentPrompt)}
+	messages = append(messages, keepRecentConversation(conversation, 6)...)
 
-	switch normalized {
-	case "buenas", "buenos dias", "buenas tardes", "buenas noches":
-		if greetingShown {
-			return "¿Qué deseas consultar sobre el evento?", true, true
-		}
-		return "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true
-	case "no", "no gracias", "nada":
-		return "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true, greetingShown
-	case "como estas", "como estas tu":
-		return "Estoy aquí para responder preguntas sobre el evento de Parachute S.A. ¿Qué deseas saber?", true, greetingShown
-	case "bien y tu", "bien y usted":
-		return "Me alegra. Puedes preguntarme cualquier detalle disponible sobre el evento.", true, greetingShown
+	completion, err := client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+		Model:               model,
+		MaxCompletionTokens: openai.Int(intentTokenLimit),
+		ReasoningEffort:     shared.ReasoningEffortLow,
+		Messages:            messages,
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(completion.Choices) == 0 {
+		return "", errors.New("el proveedor no devolvió una clasificación")
+	}
+
+	fields := strings.Fields(strings.ToUpper(strings.TrimSpace(completion.Choices[0].Message.Content)))
+	if len(fields) == 0 {
+		return "", errors.New("el proveedor devolvió una clasificación vacía")
+	}
+	label := fields[0]
+	switch label {
+	case "GREETING", "SOCIAL", "DECLINE", "FAQ", "OUT_OF_SCOPE":
+		return label, nil
 	default:
-		if isLikelyHola(normalized) {
-			if greetingShown {
-				return "¿Qué deseas consultar sobre el evento?", true, true
-			}
-			return "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true
-		}
-		return "", false, greetingShown
+		return "", fmt.Errorf("clasificación no válida: %q", label)
 	}
 }
 
-// isLikelyHola accepts short informal variants and a single swapped character
-// of "hola", while avoiding longer sentences that may include an actual FAQ.
-func isLikelyHola(text string) bool {
-	if len([]rune(text)) < 3 || len([]rune(text)) > 7 {
-		return false
+func socialAnswer(intent string, hasPreviousResponse bool) (string, bool) {
+	switch intent {
+	case "GREETING":
+		if hasPreviousResponse {
+			return "¿Qué deseas consultar sobre el evento?", true
+		}
+		return "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true
+	case "SOCIAL":
+		return "Estoy aquí para ayudarte con preguntas sobre el evento de Parachute S.A.", true
+	case "DECLINE":
+		return "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true
+	case "OUT_OF_SCOPE":
+		return fallback, true
+	default:
+		return "", false
 	}
-	if strings.HasPrefix(text, "hol") {
-		return true
-	}
-	return damerauLevenshteinDistance(text, "hola") <= 1
 }
 
-func damerauLevenshteinDistance(left, right string) int {
-	a := []rune(left)
-	b := []rune(right)
-	distance := make([][]int, len(a)+1)
-	for i := range distance {
-		distance[i] = make([]int, len(b)+1)
-		distance[i][0] = i
+func keepRecentConversation(conversation []openai.ChatCompletionMessageParamUnion, maxMessages int) []openai.ChatCompletionMessageParamUnion {
+	if len(conversation) <= maxMessages {
+		return conversation
 	}
-	for j := range distance[0] {
-		distance[0][j] = j
-	}
-
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
-			cost := 0
-			if a[i-1] != b[j-1] {
-				cost = 1
-			}
-			distance[i][j] = min(
-				distance[i-1][j]+1,
-				distance[i][j-1]+1,
-				distance[i-1][j-1]+cost,
-			)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				distance[i][j] = min(distance[i][j], distance[i-2][j-2]+1)
-			}
-		}
-	}
-	return distance[len(a)][len(b)]
+	return conversation[len(conversation)-maxMessages:]
 }
 
 // loadDotEnv loads simple KEY=VALUE entries from a local .env file. Existing
@@ -213,8 +213,8 @@ func buildSystemPrompt(faq string) string {
 	return fmt.Sprintf(`Eres el agente de preguntas frecuentes de Parachute S.A.
 Responde solamente con datos explícitos del CONTEXTO.
 No uses conocimiento externo, no supongas ni inventes información.
-Si la respuesta no aparece de forma explícita en el CONTEXTO, o la consulta pide
-una opinión, conversación general o información personal, responde exactamente:
+Si una consulta no aparece de forma explícita en el CONTEXTO, o pide una opinión
+o información personal, responde exactamente:
 "%s"
 Responde en español, de manera clara y concisa.
 Si preguntan qué información contiene el texto, resume todas sus secciones en
@@ -224,15 +224,16 @@ CONTEXTO:
 %s`, fallback, faq)
 }
 
-func ask(ctx context.Context, client openai.Client, model, systemPrompt, question string) (string, error) {
+func ask(ctx context.Context, client openai.Client, model, systemPrompt string, conversation []openai.ChatCompletionMessageParamUnion) (string, error) {
+	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(conversation)+1)
+	messages = append(messages, openai.SystemMessage(systemPrompt))
+	messages = append(messages, conversation...)
+
 	completion, err := client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Model:               model,
 		MaxCompletionTokens: openai.Int(maxCompletionTokens),
 		ReasoningEffort:     shared.ReasoningEffortLow,
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.SystemMessage(systemPrompt),
-			openai.UserMessage(question),
-		},
+		Messages:            messages,
 	})
 	if err != nil {
 		return "", err

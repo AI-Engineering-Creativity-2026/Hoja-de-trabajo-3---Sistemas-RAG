@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openai/openai-go/v3"
 )
 
 func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
@@ -16,7 +18,6 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 		fallback,
 		"No uses conocimiento externo",
 		"máximo seis viñetas breves",
-		"conversación general",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("el prompt debe incluir %q", expected)
@@ -24,42 +25,41 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 	}
 }
 
-func TestSocialResponse(t *testing.T) {
+func TestSocialAnswer(t *testing.T) {
 	tests := []struct {
-		question       string
-		greetingShown  bool
-		wantResponse   string
-		wantHandled    bool
-		wantGreetedNow bool
+		intent       string
+		hasPrevious  bool
+		wantResponse string
+		wantHandled  bool
 	}{
-		{"Hola", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
-		{"holis", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
-		{"holap", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
-		{"hloa", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
-		{"hola", true, "¿Qué deseas consultar sobre el evento?", true, true},
-		{"no", false, "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true, false},
-		{"¿Cómo estás?", false, "Estoy aquí para responder preguntas sobre el evento de Parachute S.A. ¿Qué deseas saber?", true, false},
-		{"hlois", false, "", false, false},
+		{"GREETING", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true},
+		{"GREETING", true, "¿Qué deseas consultar sobre el evento?", true},
+		{"SOCIAL", true, "Estoy aquí para ayudarte con preguntas sobre el evento de Parachute S.A.", true},
+		{"DECLINE", true, "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true},
+		{"OUT_OF_SCOPE", false, fallback, true},
+		{"FAQ", false, "", false},
 	}
 
 	for _, tt := range tests {
-		response, handled, greeted := socialResponse(tt.question, tt.greetingShown)
-		if response != tt.wantResponse || handled != tt.wantHandled || greeted != tt.wantGreetedNow {
-			t.Errorf("socialResponse(%q, %t) = (%q, %t, %t)", tt.question, tt.greetingShown, response, handled, greeted)
+		response, handled := socialAnswer(tt.intent, tt.hasPrevious)
+		if response != tt.wantResponse || handled != tt.wantHandled {
+			t.Errorf("socialAnswer(%q, %t) = (%q, %t)", tt.intent, tt.hasPrevious, response, handled)
 		}
 	}
 }
 
-func TestIsLikelyHola(t *testing.T) {
-	for _, greeting := range []string{"hola", "holis", "holap", "hloa", "holaaa"} {
-		if !isLikelyHola(greeting) {
-			t.Errorf("isLikelyHola(%q) = false; se esperaba true", greeting)
-		}
+func TestKeepRecentConversation(t *testing.T) {
+	messages := []openai.ChatCompletionMessageParamUnion{
+		openai.UserMessage("1"), openai.AssistantMessage("2"),
+		openai.UserMessage("3"), openai.AssistantMessage("4"),
 	}
-	for _, notGreeting := range []string{"hola como estas", "como estas", "nada"} {
-		if isLikelyHola(notGreeting) {
-			t.Errorf("isLikelyHola(%q) = true; se esperaba false", notGreeting)
-		}
+
+	recent := keepRecentConversation(messages, 2)
+	if len(recent) != 2 {
+		t.Fatalf("len(recent) = %d; se esperaba 2", len(recent))
+	}
+	if len(keepRecentConversation(messages, 4)) != 4 {
+		t.Error("no se deben eliminar mensajes cuando no se supera el límite")
 	}
 }
 
