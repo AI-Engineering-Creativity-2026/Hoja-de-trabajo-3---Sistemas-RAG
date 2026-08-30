@@ -71,5 +71,3 @@ contexto del modelo.
 
 - El repositorio final debe poder compartirse por enlace e incluir el código de la
   hoja de trabajo.
-- Preparar un video corto, sin narración, que muestre la ejecución en terminal:
-  inicio, consultas respondibles/no respondibles, múltiples preguntas y salida.

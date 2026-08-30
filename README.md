@@ -71,7 +71,3 @@ saludos. Las preguntas sustantivas se responden solo con las FAQs.
 go test ./...
 go vet ./...
 ```
-
-Antes de entregar, graba un video corto sin narración mostrando el arranque, una
-pregunta respondible, una pregunta fuera del archivo, varias preguntas y la
-salida del programa.
