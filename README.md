@@ -34,8 +34,10 @@ LLM_MODEL="openai/gpt-oss-20b"
 El programa carga `.env` automáticamente. Las variables que ya estén exportadas
 en la terminal tienen prioridad sobre ese archivo.
 
-Para mantener el demo ágil, el agente solicita respuestas breves y usa esfuerzo
-de razonamiento bajo cuando el proveedor lo admite.
+Para mantener el demo ágil, el agente usa esfuerzo de razonamiento bajo cuando el
+proveedor lo admite y permite hasta 512 tokens por respuesta. Si una consulta no
+está cubierta por las FAQs, explica que esa información no figura en las
+preguntas frecuentes del evento.
 
 ## Ejecutar
 

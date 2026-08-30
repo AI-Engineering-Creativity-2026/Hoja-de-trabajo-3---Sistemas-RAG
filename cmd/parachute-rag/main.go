@@ -16,11 +16,11 @@ import (
 
 const (
 	faqFile  = "FAQs_Parachute_SA_Guatemala_2026.txt"
-	fallback = "No puedo responder esa pregunta con la información disponible en las preguntas frecuentes."
+	fallback = "No puedo responder esa pregunta porque no está cubierta por las preguntas frecuentes del evento de Parachute S.A."
 
 	// FAQ answers should be brief. This cap prevents reasoning-capable models from
 	// spending unnecessary time producing a long response.
-	maxCompletionTokens = 256
+	maxCompletionTokens = 512
 )
 
 func main() {
@@ -131,9 +131,11 @@ func buildSystemPrompt(faq string) string {
 	return fmt.Sprintf(`Eres el agente de preguntas frecuentes de Parachute S.A.
 Responde solamente con datos explícitos del CONTEXTO.
 No uses conocimiento externo, no supongas ni inventes información.
-Si la respuesta no aparece en el CONTEXTO, responde exactamente:
+Si la respuesta no aparece de forma explícita en el CONTEXTO, o la consulta es un saludo, opinión, conversación general o pregunta personal, responde exactamente:
 "%s"
 Responde en español, de manera clara y concisa.
+Si preguntan qué información contiene el texto, resume todas sus secciones en
+máximo seis viñetas breves; no enumeres cada detalle ni uses tablas.
 
 CONTEXTO:
 %s`, fallback, faq)

@@ -15,6 +15,7 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 		context,
 		fallback,
 		"No uses conocimiento externo",
+		"máximo seis viñetas breves",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("el prompt debe incluir %q", expected)
@@ -44,7 +45,7 @@ func TestLoadDotEnvLoadsValuesAndKeepsExistingEnvironment(t *testing.T) {
 }
 
 func TestFAQResponseTokenLimitIsBrief(t *testing.T) {
-	if maxCompletionTokens != 256 {
-		t.Errorf("maxCompletionTokens = %d; se esperaba 256", maxCompletionTokens)
+	if maxCompletionTokens != 512 {
+		t.Errorf("maxCompletionTokens = %d; se esperaba 512", maxCompletionTokens)
 	}
 }
