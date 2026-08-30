@@ -33,6 +33,9 @@ func TestSocialResponse(t *testing.T) {
 		wantGreetedNow bool
 	}{
 		{"Hola", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
+		{"holis", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
+		{"holap", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
+		{"hloa", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
 		{"hola", true, "¿Qué deseas consultar sobre el evento?", true, true},
 		{"no", false, "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true, false},
 		{"¿Cómo estás?", false, "Estoy aquí para responder preguntas sobre el evento de Parachute S.A. ¿Qué deseas saber?", true, false},
@@ -43,6 +46,19 @@ func TestSocialResponse(t *testing.T) {
 		response, handled, greeted := socialResponse(tt.question, tt.greetingShown)
 		if response != tt.wantResponse || handled != tt.wantHandled || greeted != tt.wantGreetedNow {
 			t.Errorf("socialResponse(%q, %t) = (%q, %t, %t)", tt.question, tt.greetingShown, response, handled, greeted)
+		}
+	}
+}
+
+func TestIsLikelyHola(t *testing.T) {
+	for _, greeting := range []string{"hola", "holis", "holap", "hloa", "holaaa"} {
+		if !isLikelyHola(greeting) {
+			t.Errorf("isLikelyHola(%q) = false; se esperaba true", greeting)
+		}
+	}
+	for _, notGreeting := range []string{"hola como estas", "como estas", "nada"} {
+		if isLikelyHola(notGreeting) {
+			t.Errorf("isLikelyHola(%q) = true; se esperaba false", notGreeting)
 		}
 	}
 }

@@ -99,7 +99,7 @@ func socialResponse(question string, greetingShown bool) (string, bool, bool) {
 	normalized = strings.Join(strings.Fields(normalized), " ")
 
 	switch normalized {
-	case "hola", "buenas", "buenos dias", "buenas tardes", "buenas noches":
+	case "buenas", "buenos dias", "buenas tardes", "buenas noches":
 		if greetingShown {
 			return "¿Qué deseas consultar sobre el evento?", true, true
 		}
@@ -111,8 +111,57 @@ func socialResponse(question string, greetingShown bool) (string, bool, bool) {
 	case "bien y tu", "bien y usted":
 		return "Me alegra. Puedes preguntarme cualquier detalle disponible sobre el evento.", true, greetingShown
 	default:
+		if isLikelyHola(normalized) {
+			if greetingShown {
+				return "¿Qué deseas consultar sobre el evento?", true, true
+			}
+			return "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true
+		}
 		return "", false, greetingShown
 	}
+}
+
+// isLikelyHola accepts short informal variants and a single swapped character
+// of "hola", while avoiding longer sentences that may include an actual FAQ.
+func isLikelyHola(text string) bool {
+	if len([]rune(text)) < 3 || len([]rune(text)) > 7 {
+		return false
+	}
+	if strings.HasPrefix(text, "hol") {
+		return true
+	}
+	return damerauLevenshteinDistance(text, "hola") <= 1
+}
+
+func damerauLevenshteinDistance(left, right string) int {
+	a := []rune(left)
+	b := []rune(right)
+	distance := make([][]int, len(a)+1)
+	for i := range distance {
+		distance[i] = make([]int, len(b)+1)
+		distance[i][0] = i
+	}
+	for j := range distance[0] {
+		distance[0][j] = j
+	}
+
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			cost := 0
+			if a[i-1] != b[j-1] {
+				cost = 1
+			}
+			distance[i][j] = min(
+				distance[i-1][j]+1,
+				distance[i][j-1]+1,
+				distance[i-1][j-1]+cost,
+			)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				distance[i][j] = min(distance[i][j], distance[i-2][j-2]+1)
+			}
+		}
+	}
+	return distance[len(a)][len(b)]
 }
 
 // loadDotEnv loads simple KEY=VALUE entries from a local .env file. Existing
