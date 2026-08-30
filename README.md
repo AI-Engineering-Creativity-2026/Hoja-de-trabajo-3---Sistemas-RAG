@@ -61,9 +61,9 @@ Hasta luego.
 Es posible hacer múltiples preguntas por sesión. Escribe `Bye` o usa `Ctrl-C`
 para salir.
 
-El agente responde localmente a saludos claros, variantes breves como `holis` o
-`hloa`, y a `no`/`no gracias`, evitando llamadas innecesarias al modelo. Las
-demás preguntas se responden con las FAQs.
+El agente usa una clasificación de intención basada en el significado y el
+contexto reciente para reconocer interacción social; no depende de una lista de
+saludos. Las preguntas sustantivas se responden solo con las FAQs.
 
 ## Verificación
 
