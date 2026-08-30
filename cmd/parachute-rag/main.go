@@ -53,6 +53,7 @@ func main() {
 	fmt.Println("Escribe una pregunta o Bye para salir.")
 
 	scanner := bufio.NewScanner(os.Stdin)
+	greetingShown := false
 	for {
 		fmt.Print("\nTú: ")
 		if !scanner.Scan() {
@@ -72,6 +73,11 @@ func main() {
 			fmt.Println("Agente: Escribe una pregunta sobre el evento.")
 			continue
 		}
+		if response, handled, greeted := socialResponse(question, greetingShown); handled {
+			greetingShown = greeted
+			fmt.Printf("Agente: %s\n", response)
+			continue
+		}
 
 		answer, err := ask(context.Background(), client, model, systemPrompt, question)
 		if err != nil {
@@ -79,6 +85,33 @@ func main() {
 			continue
 		}
 		fmt.Printf("Agente: %s\n", answer)
+	}
+}
+
+// socialResponse handles a few clear conversational turns without calling the
+// model. This prevents vague input from being misclassified as a greeting.
+func socialResponse(question string, greetingShown bool) (string, bool, bool) {
+	normalized := strings.ToLower(strings.TrimSpace(question))
+	normalized = strings.NewReplacer(
+		"¿", "", "?", "", "¡", "", "!", "", ".", "", ",", "",
+		"á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u",
+	).Replace(normalized)
+	normalized = strings.Join(strings.Fields(normalized), " ")
+
+	switch normalized {
+	case "hola", "buenas", "buenos dias", "buenas tardes", "buenas noches":
+		if greetingShown {
+			return "¿Qué deseas consultar sobre el evento?", true, true
+		}
+		return "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true
+	case "no", "no gracias", "nada":
+		return "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true, greetingShown
+	case "como estas", "como estas tu":
+		return "Estoy aquí para responder preguntas sobre el evento de Parachute S.A. ¿Qué deseas saber?", true, greetingShown
+	case "bien y tu", "bien y usted":
+		return "Me alegra. Puedes preguntarme cualquier detalle disponible sobre el evento.", true, greetingShown
+	default:
+		return "", false, greetingShown
 	}
 }
 
@@ -131,9 +164,6 @@ func buildSystemPrompt(faq string) string {
 	return fmt.Sprintf(`Eres el agente de preguntas frecuentes de Parachute S.A.
 Responde solamente con datos explícitos del CONTEXTO.
 No uses conocimiento externo, no supongas ni inventes información.
-Si la consulta es únicamente un saludo, responde con una bienvenida cálida y breve,
-e invita a hacer preguntas sobre el evento de Parachute S.A. No agregues datos no
-presentes en el CONTEXTO.
 Si la respuesta no aparece de forma explícita en el CONTEXTO, o la consulta pide
 una opinión, conversación general o información personal, responde exactamente:
 "%s"

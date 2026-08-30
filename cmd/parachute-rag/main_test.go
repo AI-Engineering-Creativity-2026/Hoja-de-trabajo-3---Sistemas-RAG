@@ -16,10 +16,33 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 		fallback,
 		"No uses conocimiento externo",
 		"máximo seis viñetas breves",
-		"consulta es únicamente un saludo",
+		"conversación general",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("el prompt debe incluir %q", expected)
+		}
+	}
+}
+
+func TestSocialResponse(t *testing.T) {
+	tests := []struct {
+		question       string
+		greetingShown  bool
+		wantResponse   string
+		wantHandled    bool
+		wantGreetedNow bool
+	}{
+		{"Hola", false, "¡Hola! ¿Qué deseas saber sobre el evento de Parachute S.A.?", true, true},
+		{"hola", true, "¿Qué deseas consultar sobre el evento?", true, true},
+		{"no", false, "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true, false},
+		{"¿Cómo estás?", false, "Estoy aquí para responder preguntas sobre el evento de Parachute S.A. ¿Qué deseas saber?", true, false},
+		{"hlois", false, "", false, false},
+	}
+
+	for _, tt := range tests {
+		response, handled, greeted := socialResponse(tt.question, tt.greetingShown)
+		if response != tt.wantResponse || handled != tt.wantHandled || greeted != tt.wantGreetedNow {
+			t.Errorf("socialResponse(%q, %t) = (%q, %t, %t)", tt.question, tt.greetingShown, response, handled, greeted)
 		}
 	}
 }
