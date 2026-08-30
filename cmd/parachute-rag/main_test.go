@@ -18,6 +18,7 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 		fallback,
 		"No uses conocimiento externo",
 		"máximo seis viñetas breves",
+		"consulta tiene varias partes",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("el prompt debe incluir %q", expected)
@@ -36,7 +37,7 @@ func TestSocialAnswer(t *testing.T) {
 		{"GREETING", true, "¿Qué deseas consultar sobre el evento?", true},
 		{"SOCIAL", true, "Estoy aquí para ayudarte con preguntas sobre el evento de Parachute S.A.", true},
 		{"DECLINE", true, "De acuerdo. Cuando tengas una pregunta sobre el evento, estaré aquí para ayudarte.", true},
-		{"OUT_OF_SCOPE", false, fallback, true},
+		{"OUT_OF_SCOPE", false, "", false},
 		{"FAQ", false, "", false},
 	}
 
