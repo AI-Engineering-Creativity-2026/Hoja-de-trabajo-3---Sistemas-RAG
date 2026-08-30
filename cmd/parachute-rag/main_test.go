@@ -16,6 +16,7 @@ func TestBuildSystemPromptIncludesContextAndFallback(t *testing.T) {
 		fallback,
 		"No uses conocimiento externo",
 		"máximo seis viñetas breves",
+		"consulta es únicamente un saludo",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("el prompt debe incluir %q", expected)
