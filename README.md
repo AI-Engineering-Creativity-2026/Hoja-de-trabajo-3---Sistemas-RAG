@@ -34,6 +34,9 @@ LLM_MODEL="openai/gpt-oss-20b"
 El programa carga `.env` automáticamente. Las variables que ya estén exportadas
 en la terminal tienen prioridad sobre ese archivo.
 
+Para mantener el demo ágil, el agente solicita respuestas breves y usa esfuerzo
+de razonamiento bajo cuando el proveedor lo admite.
+
 ## Ejecutar
 
 ```bash

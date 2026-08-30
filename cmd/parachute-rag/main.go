@@ -11,11 +11,16 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/shared"
 )
 
 const (
 	faqFile  = "FAQs_Parachute_SA_Guatemala_2026.txt"
 	fallback = "No puedo responder esa pregunta con la información disponible en las preguntas frecuentes."
+
+	// FAQ answers should be brief. This cap prevents reasoning-capable models from
+	// spending unnecessary time producing a long response.
+	maxCompletionTokens = 256
 )
 
 func main() {
@@ -136,7 +141,9 @@ CONTEXTO:
 
 func ask(ctx context.Context, client openai.Client, model, systemPrompt, question string) (string, error) {
 	completion, err := client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
-		Model: model,
+		Model:               model,
+		MaxCompletionTokens: openai.Int(maxCompletionTokens),
+		ReasoningEffort:     shared.ReasoningEffortLow,
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.SystemMessage(systemPrompt),
 			openai.UserMessage(question),
